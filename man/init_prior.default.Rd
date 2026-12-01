@@ -20,7 +20,9 @@
   cor_small = FALSE,
   tol_null_prior = 0.001,
   ...,
-  sigma2 = 1
+  sigma2 = 1,
+  prior_variance_grid = NULL,
+  mixture_weights = NULL
 )
 }
 \arguments{

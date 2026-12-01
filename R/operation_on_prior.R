@@ -58,7 +58,9 @@ init_prior.default <- function(Y,
                                cor_small=FALSE,
                                tol_null_prior=0.001,
                                ...,
-                               sigma2=1 )
+                               sigma2=1,
+                               prior_variance_grid=NULL,
+                               mixture_weights=NULL )
 {
 
   if (length(sigma2) != 1L || !is.finite(sigma2) || sigma2 <= 0) {
@@ -85,6 +87,30 @@ init_prior.default <- function(Y,
                           lowc_wc=lowc_wc
                          )
   }
+  if (!is.null(prior_variance_grid)) {
+    v <- prior_variance_grid
+    if (!is.numeric(v) || !length(v) || any(!is.finite(v)) || any(v < 0) ||
+        v[1] != 0 || anyDuplicated(v))
+      stop("prior_variance_grid must start with zero and contain distinct finite non-negative variances")
+    w <- mixture_weights
+    if (is.null(w)) w <- rep(1 / length(v), length(v))
+    if (!is.numeric(w) || length(w) != length(v) || any(!is.finite(w)) ||
+        any(w < 0) || abs(sum(w) - 1) > 1e-8)
+      stop("mixture_weights must match the grid and sum to one")
+    rec <- list(fitted_g = ashr::normalmix(w / sum(w), rep(0, length(v)), sqrt(v)))
+    count <- if (prior == "mixture_normal") 1L else length(indx_lst)
+    G_prior <- structure(rep(list(rec), count), class = prior)
+    return(list(G_prior = G_prior, tt = temp))
+  }
+  if (!is.null(mixture_weights))
+    stop("mixture_weights requires prior_variance_grid")
+
+  # Grid sampling is deterministic without changing the caller's RNG stream.
+  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had_seed) old_seed <- get(".Random.seed", envir = .GlobalEnv)
+  on.exit(if (had_seed) assign(".Random.seed", old_seed, envir = .GlobalEnv)
+          else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+            rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
   if( prior == "mixture_normal")
   {
 

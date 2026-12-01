@@ -61,11 +61,19 @@
 #'
 #' @param control_mixsqp list of parameter for mixsqp function see  mixsqp package
 #'
-#' @param  cal_obj logical if set as TRUE compute ELBO for convergence monitoring
+#' @param cal_obj Logical. If TRUE, monitor the Gaussian penalized ELBO
+#'   in addition to parameter convergence. This evaluates moments for all
+#'   SNPs (e is set to zero) and requires cor_small = FALSE.
 #'
+#' @param prior_variance_grid Optional fixed normal-mixture variance grid,
+#'   including zero as its first entry. Supplying the grid avoids sampled
+#'   data-dependent grid construction. Set max_step_EM to zero to keep
+#'   the mixture weights fixed as well.
+#' @param mixture_weights Optional initial probabilities for prior_variance_grid,
+#'   summing to one. Defaults to uniform weights for a supplied grid.
 #' @param standardize_Y Logical; center and scale the response before and after
-#'   the wavelet transform. The default is `FALSE`, preserving response
-#'   units. Use `FALSE` when a residual variance on the input-response
+#'   the wavelet transform. The default is `TRUE`. Use `FALSE` to preserve
+#'   response units and when a residual variance on the input-response
 #'   scale is supplied.
 #'
 #' @param residual_variance Optional finite positive residual variance. When
@@ -345,7 +353,9 @@ susiF <- function(Y, X, L = 2,
                   tol_null_prior=0.001,
                   lbf_min=0.1,
                   standardize_Y=TRUE,
-                  residual_variance=NULL
+                  residual_variance=NULL,
+                  prior_variance_grid=NULL,
+                  mixture_weights=NULL
 
 )
 {
@@ -392,9 +402,7 @@ susiF <- function(Y, X, L = 2,
     residual_variance <- as.numeric(residual_variance)
   }
 
- if(post_processing=="none"){
-  warning("Option none is not recommended and the effect estimate can be poor")
- }
+ # 'none' returns the model's posterior mean, with no second-stage refit.
   if(post_processing=="smash"){
     #warning("Option is experimental, the credible band tend to be to narrow")
   }
@@ -577,7 +585,9 @@ if (is.null(csd_Y_pos)) csd_Y_pos <- rep(1, ncol(Y))
                             max_step_EM    = max_step_EM,
                             cor_small      = cor_small,
                             tol_null_prior = tol_null_prior,
-                            sigma2         = if (is.null(residual_variance)) 1 else residual_variance)
+                            sigma2         = if (is.null(residual_variance)) 1 else residual_variance,
+                            prior_variance_grid = prior_variance_grid,
+                            mixture_weights = mixture_weights)
   G_prior     <- temp$G_prior
   tt          <- temp$tt
 
@@ -592,6 +602,11 @@ if (is.null(csd_Y_pos)) csd_Y_pos <- rep(1, ncol(Y))
                                  tol_null_prior= tol_null_prior,
                            cov_lev=cov_lev)
   obj$lbf_min <- lbf_min
+  if (is.null(residual_variance) && length(lowc_wc)) {
+    keep <- setdiff(seq_len(ncol(Y_f)), lowc_wc)
+    obj$sigma2 <- max(mean(apply(Y_f[, keep, drop=FALSE], 2, var)),
+                      sqrt(.Machine$double.eps))
+  }
 
   if (!is.null(residual_variance)) {
     obj <- update_residual_variance(obj, residual_variance)

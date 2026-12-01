@@ -167,10 +167,11 @@ test_that("raw reconstruction respects the wavelet filter", {
   fit <- review_fit(L = 1, L_start = 1, filter.number = 1,
                     family = "DaubExPhase")
   wc <- as.numeric((fit$alpha[[1]] / fit$csd_X) %*% fit$fitted_wc[[1]])
+  wc <- wc * fit$csd_Yf
   template <- wavethresh::wd(rep(0, 8), filter.number = 1, family = "DaubExPhase")
   template$D <- wc[1:7]
   template$C[length(template$C)] <- wc[8]
-  expect_equal(unname(fit$fitted_func[[1]]), unname(wavethresh::wr(template)))
+  expect_equal(unname(fit$fitted_func[[1]]), unname(wavethresh::wr(template) * fit$csd_Y_pos))
   changed <- change_fit(fit, dat$Y, dat$X, to = "none", verbose = FALSE)
   expect_equal(changed$fitted_func, fit$fitted_func)
 })

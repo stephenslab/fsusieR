@@ -108,7 +108,8 @@ loglik_SFR.susiF <- function (obj, l, Y , X, indx_lst, ...)
   lBF            <- get_lBF(obj,l)
   if (!is.null(obj$variable_index)) lBF <- lBF[obj$variable_index]
   lBF_model      <- .fs_log_mean_exp(lBF)
-  return(lBF_model + sum(dnorm(Y,0,sd = sqrt(obj$sigma2),log = TRUE)))
+  keep <- setdiff(seq_len(ncol(Y)), obj$lowc_wc)
+  return(lBF_model + sum(dnorm(Y[,keep,drop=FALSE],0,sd = sqrt(obj$sigma2),log = TRUE)))
 }
 
 
@@ -145,12 +146,14 @@ loglik_SFR_post <- function (obj, l, ...)
 loglik_SFR_post.susiF <- function (obj, l, Y, X, ...)
 {
   n   <- nrow(Y)
-  t   <- ncol(Y)
+  keep <- setdiff(seq_len(ncol(Y)), obj$lowc_wc)
+  t   <- length(keep)
   EF  <- get_post_F(obj,l)
   EF2 <- get_post_F2(obj,l)
   s2  <- obj$sigma2
-  predicted_mean <- X %*% EF
-  expected_signal_ss <- sum(colSums(X^2) * rowSums(EF2))
+  predicted_mean <- (X %*% EF)[,keep,drop=FALSE]
+  Y <- Y[,keep,drop=FALSE]
+  expected_signal_ss <- sum(colSums(X^2) * rowSums(EF2[,keep,drop=FALSE]))
   return(-n*t/2*log(2*pi*s2)
          - (sum(Y^2) - 2*sum(Y * predicted_mean) + expected_signal_ss) /
            (2*s2))
@@ -185,7 +188,7 @@ Eloglik <- function    (obj,   ...)
 #' @keywords internal
 Eloglik.susiF = function (obj,Y ,X,  ...) {
   n = nrow(Y)
-  t = ncol(Y)
+  t = length(setdiff(seq_len(ncol(Y)), obj$lowc_wc))
 
   return(-(n*t/2) * log(2*pi*obj$sigma2) - (1/(2*obj$sigma2)) * get_ER2( obj, Y, X))
 }

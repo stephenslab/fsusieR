@@ -115,6 +115,7 @@ change_fit= function( obj,
 
 
   post_processing <- match.arg(to, c("TI", "HMM", "smash", "none"))
+  obj$post_processing <- post_processing
   if (missing(filter.number) && !is.null(obj$filter.number))
     filter.number <- obj$filter.number
   if (missing(family) && !is.null(obj$family)) family <- obj$family
@@ -333,7 +334,9 @@ estimate_residual_variance <- function( obj,Y,X,... )
 estimate_residual_variance.susiF <- function( obj,Y,X,... )
 {
 
-  out <-  (1/(prod(dim(Y))))*get_ER2 (  obj,Y, X  )
+  n_active <- length(setdiff(seq_len(ncol(Y)), obj$lowc_wc))
+  if (n_active == 0L) return(obj$sigma2)
+  out <- get_ER2(obj, Y, X) / (nrow(Y) * n_active)
   return(max(out, sqrt(.Machine$double.eps)))
 }
 
@@ -610,16 +613,18 @@ get_ER2.susiF = function (  obj,Y, X,  ...) {
 
   L <- obj$L
   d <- attr(X, "d")
-  if (is.null(d)) d <- rep(nrow(X) - 1, ncol(X))
+  if (is.null(d)) d <- colSums(X^2)
 
   postF <- get_post_F(obj)              # p x t  : sum_l alpha_l * mu_l
-  rss   <- sum((Y - X %*% postF)^2)
+  keep <- setdiff(seq_len(ncol(Y)), obj$lowc_wc)
+  rss   <- sum((Y - X %*% postF)[, keep, drop=FALSE]^2)
 
   var_corr <- 0
   for (l in seq_len(L)) {
     Fbar_l   <- get_post_F (obj, l)     # p x t  : alpha_l * mu_l
     postb2_l <- get_post_F2(obj, l)     # p x t  : alpha_l * (mu_l^2 + sigma^2_l)
-    var_corr <- var_corr - sum((X %*% Fbar_l)^2) + sum(d * postb2_l)
+    var_corr <- var_corr - sum((X %*% Fbar_l)[, keep, drop=FALSE]^2) +
+      sum(d * postb2_l[, keep, drop=FALSE])
   }
 
   return(rss + var_corr)
@@ -1237,6 +1242,7 @@ out_prep.susiF <- function(obj ,
                            min_purity=0.5,
                            ...)
 {
+  obj$post_processing <- post_processing
 
 
 
@@ -1891,6 +1897,26 @@ update_cal_indf.susiF <- function(obj, Y, X, indx_lst, TI = FALSE, ...) {
   }
 
   X_centered <- sweep(X, 2, colMeans(X), "-")
+
+  if (identical(obj$post_processing, "none")) {
+    # The posterior predictive mean averages X_j * b_j jointly over j.
+    # A lead-SNP predictor times an averaged slope is a different estimator.
+    X_std <- sweep(X_centered, 2, obj$csd_X, "/")
+    predicted_wc <- X_std %*% get_post_F(obj)
+    yscale <- obj$csd_Yf
+    if (!is.null(yscale)) predicted_wc <- sweep(predicted_wc, 2, yscale, "*")
+    template <- wavethresh::wd(rep(0, ncol(predicted_wc)),
+      filter.number = obj$filter.number, family = obj$family)
+    for (i in seq_len(N)) {
+      template$D <- predicted_wc[i, -ncol(predicted_wc)]
+      template$C[length(template$C)] <- predicted_wc[i, ncol(predicted_wc)]
+      curve <- wavethresh::wr(template)
+      if (!is.null(obj$csd_Y_pos)) curve <- curve * obj$csd_Y_pos
+      ind_fitted[i, ] <- offset_t + curve
+    }
+    obj$ind_fitted_func <- ind_fitted
+    return(obj)
+  }
 
   for (l in seq_len(L_fit)) {
     j   <- which.max(obj$alpha[[l]])              # lead SNP of effect l
