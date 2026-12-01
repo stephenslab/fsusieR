@@ -54,7 +54,8 @@ than \code{tol}.}
 
 \item{nullweight}{ASH null-component prior parameter; see \code{\link{susiF}}.}
 
-\item{cal_obj}{logical if set as TRUE compute ELBO for convergence monitoring}
+\item{cal_obj}{Logical. Monitor the Gaussian penalized ELBO in addition
+to parameter convergence, using all SNP moments. Requires cor_small=FALSE.}
 
 \item{verbose}{If \code{verbose = TRUE}, the algorithm's progress,
 and a summary of the optimization settings are printed to the

@@ -36,8 +36,10 @@ susiF(
   e = 0.001,
   tol_null_prior = 0.001,
   lbf_min = 0.1,
-  standardize_Y = FALSE,
-  residual_variance = NULL
+  standardize_Y = TRUE,
+  residual_variance = NULL,
+  prior_variance_grid = NULL,
+  mixture_weights = NULL
 )
 }
 \arguments{
@@ -100,7 +102,9 @@ Basically, check if the median of the absolute value of the distribution of
  Set to 0 by default. It can be useful when analyzing sparse data from sequence
   based assay or small samples.}
 
-\item{cal_obj}{logical if set as TRUE compute ELBO for convergence monitoring}
+\item{cal_obj}{Logical. If TRUE, monitor the Gaussian penalized ELBO
+in addition to parameter convergence. This evaluates moments for all
+SNPs (e is set to zero) and requires cor_small = FALSE.}
 
 \item{L_start}{number of effect initialized at the start of the algorithm}
 
@@ -155,8 +159,8 @@ to setting the prior of a given scale to at point mass at 0.}
 \item{lbf_min}{numeric  discard low purity cs in the IBSS fitting procedure if the largest log Bayes factors is lower than this value}
 
 \item{standardize_Y}{Logical; center and scale the response before and after
-the wavelet transform. The default is `FALSE`, preserving response
-units. Use `FALSE` when a residual variance on the input-response
+the wavelet transform. The default is `TRUE`. Use `FALSE` to preserve
+response units and when a residual variance on the input-response
 scale is supplied.}
 
 \item{residual_variance}{Optional finite positive residual variance. When
@@ -164,6 +168,14 @@ supplied, this value is held fixed throughout IBSS. This is used by
 Poisson fSuSiE so that the Gaussian block uses the current outer
 variational variance rather than estimating a second variance on a
 standardized scale.}
+
+\item{prior_variance_grid}{Optional fixed normal-mixture variance grid,
+including zero as its first entry. Supplying the grid avoids sampled
+data-dependent grid construction. Set max_step_EM to zero to keep
+the mixture weights fixed as well.}
+
+\item{mixture_weights}{Optional initial probabilities for prior_variance_grid,
+summing to one. Defaults to uniform weights for a supplied grid.}
 }
 \value{
 A \code{"susiF"} object with some or all of the following
