@@ -36,8 +36,9 @@ susiF(
   e = 0.001,
   tol_null_prior = 0.001,
   lbf_min = 0.1,
-  standardize_Y = TRUE,
-  residual_variance = NULL
+  standardize_Y = FALSE,
+  residual_variance = NULL,
+  residual_noise = c("per_coefficient", "constant")
 )
 }
 \arguments{
@@ -156,15 +157,26 @@ to setting the prior of a given scale to at point mass at 0.}
 \item{lbf_min}{numeric  discard low purity cs in the IBSS fitting procedure if the largest log Bayes factors is lower than this value}
 
 \item{standardize_Y}{Logical; center and scale the response before and after
-the wavelet transform. The default preserves the historical fSuSiE
-behavior. Set to `FALSE` when a residual variance on the input-response
-scale is supplied.}
+the wavelet transform. The default, \code{FALSE}, centers without
+variance scaling. Set to \code{FALSE} when a residual variance on the
+input-response scale is supplied.}
 
 \item{residual_variance}{Optional finite positive residual variance. When
 supplied, this value is held fixed throughout IBSS. This is used by
 Poisson fSuSiE so that the Gaussian block uses the current outer
 variational variance rather than estimating a second variance on a
 standardized scale.}
+
+\item{residual_noise}{Residual noise model: \code{"per_coefficient"}
+(the default) independently estimates a variance for every wavelet coefficient,
+including the final scaling coefficient. These variances are shared
+across SNPs and effects and updated using posterior expected residual
+sums of squares. The latter model uses a diagonal noise covariance;
+it does not account for correlations introduced by interpolation.
+\code{"constant"} estimates one common variance. A fixed
+\code{residual_variance} selects \code{"constant"} when
+\code{residual_noise} is omitted; explicitly combining fixed variance
+with \code{"per_coefficient"} is not supported.}
 }
 \value{
 A \code{"susiF"} object with some or all of the following
@@ -190,7 +202,11 @@ the lth effect.}
   length J, containing the credible band of the Lth effect at each
   position}
 
-\item{sigma2}{The estimated residual variance.}
+\item{sigma2}{The residual variance on the transformed-response scale.
+  A scalar for \code{residual_noise = "constant"}, or a vector ordered
+  as \code{cbind(W$D, W$C)} for \code{"per_coefficient"}.}
+
+\item{residual_noise}{The residual noise model used for fitting.}
 
 \item{lBF}{List of length L containing the log-Bayes factor for
   each effect.}

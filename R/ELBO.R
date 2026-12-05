@@ -57,10 +57,11 @@ cal_KL_l.susiF <- function(obj, l, X, D, C, indx_lst, ...) {
   effect_second <- get_post_F2(obj, l)
   predicted_mean <- X %*% effect_mean
   d <- colSums(X^2)
+  variance <- .fs_residual_variances(obj$sigma2, ncol(partial_residual))
 
   expected_log_likelihood_ratio <-
-    sum(partial_residual * predicted_mean) / obj$sigma2 -
-    sum(d * rowSums(effect_second)) / (2 * obj$sigma2)
+    sum((colSums(partial_residual * predicted_mean) -
+           colSums(d * effect_second) / 2) / variance)
 
   lBF <- get_lBF(obj, l)
   log_model_BF <- .fs_log_mean_exp(lBF)
@@ -101,7 +102,8 @@ loglik_SFR.susiF <- function (obj, l, Y , X, indx_lst, ...)
 {
   lBF            <- get_lBF(obj,l)
   lBF_model      <- .fs_log_mean_exp(lBF)
-  return(lBF_model + sum(dnorm(Y,0,sd = sqrt(obj$sigma2),log = TRUE)))
+  return(lBF_model + .fs_gaussian_expected_loglik(
+    colSums(Y^2), nrow(Y), obj$sigma2))
 }
 
 
@@ -138,15 +140,14 @@ loglik_SFR_post <- function (obj, l, ...)
 loglik_SFR_post.susiF <- function (obj, l, Y, X, ...)
 {
   n   <- nrow(Y)
-  t   <- ncol(Y)
   EF  <- get_post_F(obj,l)
   EF2 <- get_post_F2(obj,l)
   s2  <- obj$sigma2
   predicted_mean <- X %*% EF
-  expected_signal_ss <- sum(colSums(X^2) * rowSums(EF2))
-  return(-n*t/2*log(2*pi*s2)
-         - (sum(Y^2) - 2*sum(Y * predicted_mean) + expected_signal_ss) /
-           (2*s2))
+  expected_signal_ss <- colSums(colSums(X^2) * EF2)
+  residual_ss <- colSums(Y^2) - 2 * colSums(Y * predicted_mean) +
+    expected_signal_ss
+  .fs_gaussian_expected_loglik(residual_ss, n, s2)
 }
 
 
@@ -178,9 +179,9 @@ Eloglik <- function    (obj,   ...)
 #' @keywords internal
 Eloglik.susiF = function (obj,Y ,X,  ...) {
   n = nrow(Y)
-  t = ncol(Y)
 
-  return(-(n*t/2) * log(2*pi*obj$sigma2) - (1/(2*obj$sigma2)) * get_ER2( obj, Y, X))
+  .fs_gaussian_expected_loglik(.fs_expected_residual_ss(obj, Y, X),
+                             n, obj$sigma2)
 }
 #  @export
 #  @keywords internal

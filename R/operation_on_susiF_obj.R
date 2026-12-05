@@ -325,7 +325,10 @@ estimate_residual_variance <- function( obj,Y,X,... )
 #
 estimate_residual_variance.susiF <- function( obj,Y,X,... )
 {
-
+  if (identical(obj$residual_noise, "per_coefficient")) {
+    return(pmax(.fs_expected_residual_ss(obj, Y, X) / nrow(Y),
+                sqrt(.Machine$double.eps)))
+  }
   out <-  (1/(prod(dim(Y))))*get_ER2 (  obj,Y, X  )
   return(max(out, sqrt(.Machine$double.eps)))
 }
@@ -563,24 +566,9 @@ get_ER2.susiF = function (  obj,Y, X,  ...) {
   ##       - sum_l ||X * (alpha_l * mu_l)||^2
   ##       + sum_l sum_t sum_j d_j * alpha_{l,j} * (mu^2_{l,j,t} + sigma^2_{l,j,t})
   ##
-  ## d_j = ||X[,j]||^2.  fsusieR standardizes columns of X to var = 1, so
-  ## d_j = N - 1; we still honor attr(X,"d") if a caller supplies it.
+  ## d_j = ||X[,j]||^2, equal to N - 1 for the standardized fitting design.
 
-  L <- obj$L
-  d <- attr(X, "d")
-  if (is.null(d)) d <- rep(nrow(X) - 1, ncol(X))
-
-  postF <- get_post_F(obj)              # p x t  : sum_l alpha_l * mu_l
-  rss   <- sum((Y - X %*% postF)^2)
-
-  var_corr <- 0
-  for (l in seq_len(L)) {
-    Fbar_l   <- get_post_F (obj, l)     # p x t  : alpha_l * mu_l
-    postb2_l <- get_post_F2(obj, l)     # p x t  : alpha_l * (mu_l^2 + sigma^2_l)
-    var_corr <- var_corr - sum((X %*% Fbar_l)^2) + sum(d * postb2_l)
-  }
-
-  return(rss + var_corr)
+  sum(.fs_expected_residual_ss(obj, Y, X))
 }
 
 

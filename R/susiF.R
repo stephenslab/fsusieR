@@ -65,15 +65,26 @@
 #' @param  cal_obj logical if set as TRUE compute ELBO for convergence monitoring
 #'
 #' @param standardize_Y Logical; center and scale the response before and after
-#'   the wavelet transform. The default preserves the historical fSuSiE
-#'   behavior. Set to `FALSE` when a residual variance on the input-response
-#'   scale is supplied.
+#'   the wavelet transform. The default, \code{FALSE}, centers without
+#'   variance scaling. Set to \code{FALSE} when a residual variance on the
+#'   input-response scale is supplied.
 #'
 #' @param residual_variance Optional finite positive residual variance. When
 #'   supplied, this value is held fixed throughout IBSS. This is used by
 #'   Poisson fSuSiE so that the Gaussian block uses the current outer
 #'   variational variance rather than estimating a second variance on a
 #'   standardized scale.
+#'
+#' @param residual_noise Residual noise model: \code{"per_coefficient"}
+#'   (the default) independently estimates a variance for every wavelet coefficient,
+#'   including the final scaling coefficient. These variances are shared
+#'   across SNPs and effects and updated using posterior expected residual
+#'   sums of squares. The latter model uses a diagonal noise covariance;
+#'   it does not account for correlations introduced by interpolation.
+#'   \code{"constant"} estimates one common variance. A fixed
+#'   \code{residual_variance} selects \code{"constant"} when
+#'   \code{residual_noise} is omitted; explicitly combining fixed variance
+#'   with \code{"per_coefficient"} is not supported.
 #'
 #' @param quantile_trans logical, if set as TRUE perform normal quantile, transform
 #' on wavelet coefficients
@@ -153,7 +164,11 @@
 #'   length J, containing the credible band of the Lth effect at each
 #'   position}
 #'
-#' \item{sigma2}{The estimated residual variance.}
+#' \item{sigma2}{The residual variance on the transformed-response scale.
+#'   A scalar for \code{residual_noise = "constant"}, or a vector ordered
+#'   as \code{cbind(W$D, W$C)} for \code{"per_coefficient"}.}
+#'
+#' \item{residual_noise}{The residual noise model used for fitting.}
 #'
 #' \item{lBF}{List of length L containing the log-Bayes factor for
 #'   each effect.}
@@ -335,7 +350,8 @@ susiF <- function(Y, X, L = 2,
                   tol_null_prior=0.001,
                   lbf_min=0.1,
                   standardize_Y=FALSE,
-                  residual_variance=NULL
+                  residual_variance=NULL,
+                  residual_noise=c( "per_coefficient","constant" )
 
 )
 {
@@ -352,12 +368,19 @@ susiF <- function(Y, X, L = 2,
 
   prior           <- match.arg(prior)
   post_processing <- match.arg( post_processing)
+  if (missing(residual_noise) && !is.null(residual_variance)) {
+    residual_noise <- "constant"
+  }
+  residual_noise <- match.arg(residual_noise)
 
   if (!is.logical(standardize_Y) || length(standardize_Y) != 1L ||
       is.na(standardize_Y)) {
     stop("`standardize_Y` must be TRUE or FALSE")
   }
   if (!is.null(residual_variance)) {
+    if (residual_noise != "constant") {
+      stop("Fixed `residual_variance` requires `residual_noise = 'constant'`")
+    }
     if (length(residual_variance) != 1L ||
         !is.finite(residual_variance) || residual_variance <= 0) {
       stop("`residual_variance` must be a finite positive scalar")
@@ -522,6 +545,13 @@ if (is.null(csd_Y_pos)) csd_Y_pos <- rep(1, ncol(Y))
     print("Data transform done")
   }
   ### Definition of some dynamic parameters ------
+  initial_sigma2 <- if (residual_noise == "per_coefficient") {
+    pmax(colSums(Y_f^2) / nrow(Y_f), sqrt(.Machine$double.eps))
+  } else if (is.null(residual_variance)) {
+    1
+  } else {
+    residual_variance
+  }
   if(verbose){
     print("Initializing prior")
   }
@@ -540,7 +570,7 @@ if (is.null(csd_Y_pos)) csd_Y_pos <- rep(1, ncol(Y))
                             max_step_EM    = max_step_EM,
                             cor_small      = cor_small,
                             tol_null_prior = tol_null_prior,
-                            sigma2         = if (is.null(residual_variance)) 1 else residual_variance)
+                            sigma2         = initial_sigma2)
   G_prior     <- temp$G_prior
   tt          <- temp$tt
 
@@ -555,9 +585,10 @@ if (is.null(csd_Y_pos)) csd_Y_pos <- rep(1, ncol(Y))
                                  tol_null_prior= tol_null_prior,
                            cov_lev=cov_lev)
 
-  if (!is.null(residual_variance)) {
-    obj <- update_residual_variance(obj, residual_variance)
+  if (!is.null(residual_variance) || residual_noise == "per_coefficient") {
+    obj <- update_residual_variance(obj, initial_sigma2)
   }
+  obj$residual_noise <- residual_noise
   obj$standardize_Y <- standardize_Y
   obj$residual_variance_fixed <- !is.null(residual_variance)
   obj$csd_Y_pos <- csd_Y_pos

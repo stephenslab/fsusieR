@@ -45,9 +45,9 @@
 \item{ind_analysis, }{optional, specify index for the individual to be analysied, allow analyis data with different entry with NA
 if a vector is provided, then we assume that the entry of Y have NA at the same place, if a list is provide}
 
-\item{sigma2}{finite positive residual variance used to initialize the
-marginal-regression standard errors. Defaults to one for backward
-compatibility.}
+\item{sigma2}{Finite positive residual variance, either a scalar or a
+vector of length ncol(Y), used to initialize the marginal-regression
+standard errors. Defaults to one for backward compatibility.}
 }
 \value{
 an object of the class "normal", "mixture_normal" or "mixture_normal_per_scale"

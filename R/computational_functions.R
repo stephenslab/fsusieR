@@ -93,7 +93,7 @@ cal_Bhat_Shat <- function(Y, X, v1 = NULL,
   marginal_mode <- is.null(sigma2)
 
   J <- ncol(Y)
-  if (!marginal_mode) sigma2 <- rep_len(as.numeric(sigma2), J)
+  if (!marginal_mode) sigma2 <- .fs_residual_variances(sigma2, J)
 
   if (is.null(ind_analysis)) {
     d    <- colSums(X^2)

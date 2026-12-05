@@ -634,6 +634,7 @@ fit_pois_susif <- function(response,
     family = family,
     standardize_Y = standardize_Y,
     residual_variance = residual_variance,
+    residual_noise = "constant",
     filter_cs = FALSE,
     cal_obj = FALSE,
     verbose = FALSE

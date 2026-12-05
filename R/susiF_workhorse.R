@@ -76,6 +76,7 @@ susiF.workhorse <- function(obj,
   }
 
   G_prior  <- get_G_prior(obj )
+  coefficient_noise <- identical(obj$residual_noise, "per_coefficient")
   Y_f      <-  cbind( W$D,W$C)
   update_Y <- Y_f
   # numerical value to check breaking condition of while
@@ -95,7 +96,7 @@ susiF.workhorse <- function(obj,
   }else{
     init=FALSE
   }
-  if( obj$L_max==1)
+  if( obj$L_max==1 && !coefficient_noise)
   {
     tt   <-cal_Bhat_Shat(Y       = update_Y,
                          X       = X,
@@ -163,9 +164,14 @@ susiF.workhorse <- function(obj,
   }else{
     ##### Start While -----
     iter <- 1
+    iteration_limit <- if (coefficient_noise) maxit else maxit - 1L
 
-    while( (check >tol & iter <maxit))
+    while (check > tol && iter <= iteration_limit)
     {
+      if (coefficient_noise) {
+        previous_sigma2 <- obj$sigma2
+        previous_alpha <- unlist(obj$alpha, use.names = FALSE)
+      }
 
       for( l in 1:obj$L)
       {
@@ -240,8 +246,18 @@ susiF.workhorse <- function(obj,
                                        Shat        = tt$Shat,
                                        indx_lst    = indx_lst,
                                        lowc_wc     = lowc_wc,
-                                       df          = df
+                                       df          = df,
+                                       cov_lev     = cov_lev,
+                                       e           = e
         )
+
+        if (coefficient_noise) {
+          # Evaluate the posterior/prior KL with the residual and variance
+          # that produced this posterior. Later coordinate and variance
+          # updates do not change this KL; reusing the old BF with new
+          # residuals or variances would give an inconsistent objective.
+          obj$KL[l] <- cal_KL_l(obj, l, X, W$D, W$C, indx_lst)
+        }
 
       }#end for l in 1:L  -----
 
@@ -266,7 +282,30 @@ susiF.workhorse <- function(obj,
                                              X = X)
         obj <- update_residual_variance(obj = obj, sigma2 = sigma2)
       }
-      obj <- test_stop_cond(      obj      = obj,
+      if (coefficient_noise) {
+        current_alpha <- unlist(obj$alpha, use.names = FALSE)
+        alpha_change <- if (length(current_alpha) == length(previous_alpha)) {
+          max(abs(current_alpha - previous_alpha))
+        } else {
+          Inf
+        }
+        variance_change <- max(abs(obj$sigma2 - previous_sigma2) /
+                                 pmax(previous_sigma2, sqrt(.Machine$double.eps)))
+        objective_change <- 0
+        if (cal_obj) {
+          if (all(is.finite(obj$KL))) {
+            obj <- update_ELBO(obj, get_objective(obj, Y_f, X, W$D, W$C,
+                                                indx_lst))
+          }
+          objective_change <- if (length(obj$ELBO) >= 2L) {
+            abs(diff(tail(obj$ELBO, 2L)))
+          } else {
+            Inf
+          }
+        }
+        obj$check <- max(alpha_change, variance_change, objective_change)
+      } else {
+        obj <- test_stop_cond(      obj      = obj,
                                   check     = check,
                                   cal_obj   = cal_obj,
                                   Y         = Y_f,
@@ -274,6 +313,7 @@ susiF.workhorse <- function(obj,
                                   D         = W$D,
                                   C         = W$C,
                                   indx_lst  = indx_lst)
+      }
       #  print(obj$alpha)
       #print(obj$ELBO)
       check <- obj$check
